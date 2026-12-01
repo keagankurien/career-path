@@ -191,7 +191,8 @@
     // Restore a finished daily so a refresh shows the result, not a blank board.
     if (mode === "daily") {
       const saved = store.get("cp-daily", null);
-      if (saved && saved.day === dayNumber() && Array.isArray(saved.path) && saved.path.length === S.puz.n ** 2) {
+      if (saved && saved.day === dayNumber() && Array.isArray(saved.path) && saved.path.length === S.puz.n ** 2 &&
+          S.puz.clubAt[saved.path[saved.path.length - 1]] === S.puz.player.clubs[S.puz.player.clubs.length - 1]) {
         S.path = saved.path; S.fouls = saved.fouls; S.hints = saved.hints; S.elapsed = saved.elapsed;
         S.done = true; S.revealed = !!saved.revealed;
         board.classList.add(S.revealed ? "revealed" : "won");
@@ -332,6 +333,13 @@
     if (at >= 0) { path.length = at + 1; S.lastFoulCell = -1; render(); return true; }
     if (!adjacent(last, cell, n)) return false;
 
+    // The last club is the finish: the line can't carry on past it.
+    const k = player.clubs.length;
+    if (clubsReached() === k) {
+      toast(`${CLUBS[player.clubs[k - 1]][0]} is the last club, so the line must finish there. Go back and fill the empty squares first.`, true);
+      return false;
+    }
+
     if (clubAt[cell]) {
       const expected = player.clubs[clubsReached()];
       if (clubAt[cell] !== expected) {
@@ -342,7 +350,10 @@
     path.push(cell);
     S.lastFoulCell = -1;
     render();
-    if (path.length === n * n) win();
+    if (clubsReached() === k) {
+      if (path.length === n * n) win();
+      else toast(`You've reached the last club, but ${n * n - path.length} squares are still empty. Go back and fill them first.`, true);
+    }
     return true;
   }
 
