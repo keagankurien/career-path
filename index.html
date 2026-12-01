@@ -27,6 +27,7 @@
       <button id="mode-daily" class="mode" role="tab" aria-selected="true">Daily <span id="day-no" class="day-no"></span></button>
       <button id="mode-random" class="mode" role="tab" aria-selected="false">Practice</button>
     </div>
+    <button id="btn-stats" class="btn stats-btn">Stats</button>
   </header>
 
   <main class="layout">
@@ -100,15 +101,34 @@
       <div class="eyebrow" id="result-eyebrow">Full time</div>
       <h2 id="result-title" class="result-title"></h2>
       <p class="result-stats" id="result-stats"></p>
+      <p class="result-streak" id="result-streak" hidden></p>
       <ol class="timeline" id="timeline"></ol>
       <div class="result-actions">
         <button id="btn-share" class="btn btn-accent">Copy result</button>
+        <button id="btn-result-stats" class="btn">Your stats</button>
         <button id="btn-next" class="btn">Play a practice puzzle</button>
         <button id="btn-close" class="btn btn-quiet">Back to the board</button>
       </div>
     </div>
   </div>
 </div>
+
+  <div class="result" id="stats" hidden>
+    <div class="result-card stats-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+      <div class="eyebrow">Daily puzzles</div>
+      <h2 id="stats-title" class="result-title">Your stats</h2>
+      <div class="tiles" id="stats-tiles"></div>
+      <p class="stats-empty" id="stats-empty">No daily puzzles played yet. Solve today's to start your streak.</p>
+      <div class="stats-chart" id="stats-chart">
+        <h3 class="chart-title">Solve time, last 14 days</h3>
+        <div class="chart-tip" id="stats-tip" role="status" hidden></div>
+      </div>
+      <p class="stats-note">A streak counts days solved in a row without showing the solution. Clean sheets are solves with no fouls and no hints. Stats are saved in this browser only.</p>
+      <div class="result-actions">
+        <button id="btn-stats-close" class="btn">Close</button>
+      </div>
+    </div>
+  </div>
 
 <script src="data.js"></script>
 <script src="game.js"></script>

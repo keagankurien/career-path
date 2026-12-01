@@ -590,6 +590,7 @@
     if (S.mode === "daily") {
       store.set("cp-daily", { day: dayNumber(), path: S.path, fouls: S.fouls, hints: S.hints, elapsed: S.elapsed, revealed: S.revealed });
     }
+    recordResult();
     setTimeout(showResult, S.revealed ? 400 : 900);
   }
 
@@ -600,10 +601,172 @@
     $("result-stats").textContent = S.revealed
       ? "Here is one route through his career."
       : `${fmt(S.elapsed)} · ${S.fouls} ${S.fouls === 1 ? "foul" : "fouls"} · ${S.hints} ${S.hints === 1 ? "hint" : "hints"}`;
+    if (S.mode === "daily") {
+      const st = computeStats();
+      $("result-streak").textContent = st.streak
+        ? `Daily streak: ${st.streak} ${st.streak === 1 ? "day" : "days"} · Best: ${st.bestStreak}`
+        : "Streak reset. Solve tomorrow's puzzle without the solution to start a new one.";
+      $("result-streak").hidden = false;
+    } else $("result-streak").hidden = true;
     $("timeline").replaceChildren(...p.clubs.map((k) => listRow(k, "")));
     $("btn-share").hidden = S.revealed;
     $("result").hidden = false;
     $("btn-close").focus();
+  }
+
+  // ---------- Personal stats (kept in this browser only) ----------
+  const STATS_KEY = "cp-stats-v1";
+  const loadStats = () => {
+    const st = store.get(STATS_KEY, null) || {};
+    st.daily = st.daily || {};
+    st.practice = st.practice || { solved: 0, best: null };
+    return st;
+  };
+
+  function recordResult() {
+    const st = loadStats();
+    if (S.mode === "daily") {
+      const day = dayNumber();
+      if (!st.daily[day]) st.daily[day] = { ms: S.elapsed, fouls: S.fouls, hints: S.hints, revealed: S.revealed };
+    } else if (!S.revealed) {
+      st.practice.solved++;
+      if (st.practice.best === null || S.elapsed < st.practice.best) st.practice.best = S.elapsed;
+    }
+    store.set(STATS_KEY, st);
+  }
+
+  // A daily counts as solved if the player finished it without showing the solution.
+  const solvedDay = (r) => r && !r.revealed;
+
+  function computeStats() {
+    const st = loadStats();
+    const today = dayNumber();
+    const days = Object.keys(st.daily).map(Number);
+    const solved = days.filter((d) => solvedDay(st.daily[d]));
+    const times = solved.map((d) => st.daily[d].ms).filter((ms) => ms > 0);
+
+    // Current streak: consecutive solved days ending today (or yesterday, if today isn't played yet).
+    let cur = 0;
+    let d = solvedDay(st.daily[today]) ? today : today - 1;
+    while (solvedDay(st.daily[d])) { cur++; d--; }
+
+    let best = 0, run = 0;
+    solved.sort((a, b) => a - b).forEach((day, i) => {
+      run = i && day === solved[i - 1] + 1 ? run + 1 : 1;
+      best = Math.max(best, run);
+    });
+
+    return {
+      played: days.length,
+      solved: solved.length,
+      winPct: days.length ? Math.round((solved.length / days.length) * 100) : 0,
+      streak: cur,
+      bestStreak: best,
+      bestTime: times.length ? Math.min(...times) : null,
+      avgTime: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
+      clean: solved.filter((day) => !st.daily[day].fouls && !st.daily[day].hints).length,
+      practice: st.practice,
+      daily: st.daily,
+      today,
+    };
+  }
+
+  // Calendar date for a daily number, for chart labels.
+  const dayDate = (num) => new Date(EPOCH + (num - 1) * 86400000);
+  const shortDate = (num) => dayDate(num).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs) => {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  };
+
+  // Bar chart of solve times for the last 14 daily puzzles.
+  function renderTimesChart(stats) {
+    const wrap = $("stats-chart");
+    const tip = $("stats-tip");
+    wrap.querySelectorAll("svg").forEach((x) => x.remove());
+    const N = 14, W = Math.max(260, Math.round(wrap.clientWidth || 420)), H = 150, L = 40, R = 8, T = 10, B = 24;
+    const days = Array.from({ length: N }, (_, i) => stats.today - (N - 1) + i);
+    const recs = days.map((d) => stats.daily[d]);
+    const maxMs = Math.max(60000, ...recs.filter(solvedDay).map((r) => r.ms));
+    const top = Math.ceil(maxMs / 60000) * 60000; // round the scale up to a whole minute
+    const y = (ms) => T + (H - T - B) * (1 - ms / top);
+    const slot = (W - L - R) / N, bw = Math.max(6, slot - 4);
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Solve times for the last 14 daily puzzles" });
+    // Grid and labels: baseline, half and top of the scale.
+    [0, top / 2, top].forEach((v) => {
+      svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? "grid" : "axis" }));
+      const t = svgEl("text", { x: L - 6, y: y(v) + 4, class: "tick", "text-anchor": "end" });
+      t.textContent = fmt(v);
+      svg.appendChild(t);
+    });
+    days.forEach((d, i) => {
+      const r = recs[i];
+      const x = L + i * slot + (slot - bw) / 2;
+      const g = svgEl("g", { class: "bar-hit" });
+      g.appendChild(svgEl("rect", { x: L + i * slot, y: T, width: slot, height: H - T - B, fill: "transparent" }));
+      if (solvedDay(r)) {
+        const yy = y(r.ms), h = Math.max(2, y(0) - yy), rad = Math.min(4, h / 2, bw / 2);
+        // Bar with rounded top corners, square at the baseline.
+        g.appendChild(svgEl("path", {
+          class: "bar" + (d === stats.today ? " today" : ""),
+          d: `M${x},${y(0)} V${yy + rad} Q${x},${yy} ${x + rad},${yy} H${x + bw - rad} Q${x + bw},${yy} ${x + bw},${yy + rad} V${y(0)} Z`,
+        }));
+      } else {
+        g.appendChild(svgEl("circle", { cx: x + bw / 2, cy: y(0) - 5, r: 2.5, class: r ? "missed shown" : "missed" }));
+      }
+      g.addEventListener("pointerenter", () => {
+        const label = shortDate(d) + (d === stats.today ? " (today)" : "");
+        tip.textContent = !r ? `${label}: not played`
+          : r.revealed ? `${label}: solution shown`
+          : `${label}: ${fmt(r.ms)} · ${r.fouls} ${r.fouls === 1 ? "foul" : "fouls"} · ${r.hints} ${r.hints === 1 ? "hint" : "hints"}`;
+        tip.hidden = false;
+        const box = wrap.getBoundingClientRect();
+        const px = ((L + i * slot + slot / 2) / W) * box.width;
+        const half = tip.offsetWidth / 2;
+        tip.style.left = `${Math.min(Math.max(px, half), box.width - half)}px`;
+      });
+      g.addEventListener("pointerleave", () => (tip.hidden = true));
+      svg.appendChild(g);
+    });
+    [[0, "start"], [N - 1, "end"]].forEach(([i, anchor]) => {
+      const t = svgEl("text", { x: i ? W - R : L, y: H - 6, class: "tick", "text-anchor": anchor });
+      t.textContent = shortDate(days[i]);
+      svg.appendChild(t);
+    });
+    wrap.insertBefore(svg, tip);
+  }
+
+  function showStats() {
+    const st = computeStats();
+    const tiles = [
+      ["Played", st.played],
+      ["Win %", st.winPct],
+      ["Current streak", st.streak],
+      ["Best streak", st.bestStreak],
+      ["Best time", st.bestTime === null ? "–" : fmt(st.bestTime)],
+      ["Average time", st.avgTime === null ? "–" : fmt(st.avgTime)],
+      ["Clean sheets", st.clean],
+      ["Practice solved", st.practice.solved],
+    ];
+    $("stats-tiles").replaceChildren(...tiles.map(([label, val]) => {
+      const div = document.createElement("div");
+      div.className = "tile";
+      div.innerHTML = `<span class="tile-val"></span><span class="tile-label"></span>`;
+      div.firstChild.textContent = val;
+      div.lastChild.textContent = label;
+      return div;
+    }));
+    $("stats-empty").hidden = st.played > 0;
+    $("stats-chart").hidden = st.played === 0;
+    $("stats-tip").hidden = true;
+    $("result").hidden = true;
+    $("stats").hidden = false;
+    if (st.played) renderTimesChart(st);
+    $("btn-stats-close").focus();
   }
 
   function shareText() {
@@ -622,8 +785,12 @@
   $("mode-random").addEventListener("click", () => start("random"));
   $("btn-next").addEventListener("click", () => start("random"));
   $("btn-close").addEventListener("click", () => { $("result").hidden = true; });
+  $("btn-stats").addEventListener("click", showStats);
+  $("btn-result-stats").addEventListener("click", showStats);
+  $("btn-stats-close").addEventListener("click", () => { $("stats").hidden = true; });
+  $("stats").addEventListener("click", (e) => { if (e.target.id === "stats") $("stats").hidden = true; });
   $("result").addEventListener("click", (e) => { if (e.target.id === "result") $("result").hidden = true; });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("result").hidden = true; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("result").hidden = true; $("stats").hidden = true; } });
   $("mystery").addEventListener("change", (e) => {
     S.mystery = e.target.checked;
     store.set("cp-mystery", S.mystery);
@@ -640,6 +807,16 @@
     }
     setTimeout(() => ($("btn-share").textContent = "Copy result"), 1600);
   });
+
+  // Carry over a daily result saved before stats existed.
+  (() => {
+    const saved = store.get("cp-daily", null);
+    const st = loadStats();
+    if (saved && saved.day && !st.daily[saved.day]) {
+      st.daily[saved.day] = { ms: saved.elapsed || 0, fouls: saved.fouls || 0, hints: saved.hints || 0, revealed: !!saved.revealed };
+      store.set(STATS_KEY, st);
+    }
+  })();
 
   window.CP_DEBUG = () => S; // handy for testing in the console
   start("daily");

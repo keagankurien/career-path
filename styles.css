@@ -287,6 +287,38 @@ h1 {
 .timeline li::before { content: counter(step); width: 20px; text-align: right; font: 700 14px/1 var(--f-label); color: var(--muted); font-variant-numeric: tabular-nums; }
 .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 
+/* Stats */
+.top { position: relative; }
+.stats-btn { padding: 9px 14px; border-radius: 999px; }
+.result-streak { margin: 0; font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 420px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 4px; border: 1px solid var(--line); border-radius: 6px; text-align: center;
+}
+.tile-val { font: 700 28px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.tile-label { font: 600 11px/1.2 var(--f-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stats-empty { margin: 0; color: var(--muted); }
+.stats-chart { position: relative; }
+.chart-title { margin: 6px 0 4px; font: 700 13px/1 var(--f-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stats-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.stats-chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+.stats-chart .axis { stroke: var(--muted); stroke-width: 1; }
+.stats-chart .tick { fill: var(--muted); font: 600 11px var(--f-label); font-variant-numeric: tabular-nums; }
+.stats-chart .bar { fill: var(--pitch-a); }
+.stats-chart .bar.today { fill: var(--accent); }
+.stats-chart .missed { fill: var(--line); }
+.stats-chart .missed.shown { fill: var(--muted); }
+.stats-chart .bar-hit { cursor: default; }
+.stats-chart .bar-hit:hover .bar { opacity: 0.85; }
+.chart-tip {
+  position: absolute; top: 18px; transform: translateX(-50%);
+  background: var(--ink); color: var(--bg); padding: 6px 8px; border-radius: 4px;
+  font-size: 13px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; max-width: 100%;
+}
+.stats-note { margin: 0; color: var(--muted); font-size: 13px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
