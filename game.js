@@ -174,7 +174,7 @@
     }
     S.puz = buildPuzzle(idx, seed);
     S.path = []; S.fouls = 0; S.hints = 0; S.started = 0; S.elapsed = 0;
-    S.done = false; S.revealed = false; S.lastFoulCell = -1;
+    S.done = false; S.revealed = false; S.lastFoulCell = -1; S.hint = null;
     clearInterval(timerId);
     $("result").hidden = true;
     board.classList.remove("won", "revealed");
@@ -260,6 +260,8 @@
 
   function render() {
     const { n, clubAt, player } = S.puz;
+    syncHint();
+    renderHint(false);
     const on = new Set(S.path);
     [...cellsEl.children].forEach((el, i) => el.classList.toggle("on", on.has(i)));
     [...crestsEl.children].forEach((el) => el.classList.toggle("done", on.has(+el.dataset.cell)));
@@ -430,27 +432,140 @@
     render();
   }
 
+  // ---------- Hints: flashing arrows along a route that still works ----------
+  const HINT_STEPS = 5;
+
+  // Search for a way to finish the puzzle from the current line.
+  // Returns the remaining cells (starting with the line's end), or null.
+  function solveFrom(path) {
+    const { n, clubAt, player } = S.puz;
+    const total = n * n, k = player.clubs.length;
+    const visited = new Uint8Array(total);
+    path.forEach((c) => (visited[c] = 1));
+    let idx = path.reduce((a, c) => a + (clubAt[c] ? 1 : 0), 0);
+    let count = path.length;
+    const route = [path[path.length - 1]];
+    let budget = 300000;
+
+    const free = (c) => {
+      let f = 0;
+      for (const x of neighbours(c, n)) if (!visited[x]) f++;
+      return f;
+    };
+    const canEnter = (x, i) => !visited[x] && (!clubAt[x] || clubAt[x] === player.clubs[i]);
+
+    // The unvisited squares must stay connected to the line's end.
+    function connected(from) {
+      const left = total - count;
+      if (!left) return true;
+      const seen = new Uint8Array(total), stack = [];
+      for (const x of neighbours(from, n)) if (!visited[x]) { seen[x] = 1; stack.push(x); }
+      let got = stack.length;
+      while (stack.length) {
+        const c = stack.pop();
+        for (const x of neighbours(c, n)) if (!visited[x] && !seen[x]) { seen[x] = 1; got++; stack.push(x); }
+      }
+      return got === left;
+    }
+
+    function dfs(c) {
+      if (--budget < 0) return false;
+      if (count === total) return idx === k;
+      if (idx === k) return false; // reached the last club with squares left
+      if (!connected(c)) return false;
+      const moves = neighbours(c, n).filter((x) => canEnter(x, idx));
+      moves.sort((a, b) => free(a) - free(b)); // tightest squares first
+      for (const x of moves) {
+        visited[x] = 1; count++;
+        const wasClub = !!clubAt[x];
+        if (wasClub) idx++;
+        route.push(x);
+        if (dfs(x)) return true;
+        route.pop();
+        if (wasClub) idx--;
+        visited[x] = 0; count--;
+      }
+      return false;
+    }
+    return dfs(route[0]) ? route : null;
+  }
+
   function hint() {
     if (S.done) return;
-    const reached = clubsReached();
-    const { clubCells, sol, player } = S.puz;
-    // Highlight the next club's square plus the next few squares of the intended route.
-    const target = clubCells[Math.min(reached, clubCells.length - 1)];
-    const cells = [target];
-    const last = S.path[S.path.length - 1];
-    const si = S.path.length ? sol.indexOf(last) : -1;
-    if (si >= 0 && S.path.every((c, i) => sol[i] === c)) {
-      for (let j = si + 1; j <= Math.min(si + 3, sol.length - 1); j++) cells.push(sol[j]);
+    const { sol } = S.puz;
+    const path = S.path;
+    let route = null, offTrack = false;
+
+    if (!path.length) {
+      route = sol.slice();
+    } else if (path.every((c, i) => sol[i] === c)) {
+      route = sol.slice(path.length - 1);
+    } else {
+      route = solveFrom(path);
+      if (!route) {
+        // No way to finish from here: send them back to where the line left the route.
+        offTrack = true;
+        let p = 0;
+        while (p < path.length && path[p] === sol[p]) p++;
+        route = sol.slice(Math.max(0, p - 1));
+      }
     }
+
     S.hints++;
     bump("hints");
-    cells.forEach((c) => {
-      const el = cellsEl.children[c];
-      el.classList.remove("hint"); void el.offsetWidth; el.classList.add("hint");
-    });
-    const next = player.clubs[Math.min(reached, player.clubs.length - 1)];
-    toast(`Next stop: ${CLUBS[next][0]}`);
+    S.hint = { route: route.slice(0, HINT_STEPS + 1), backTo: offTrack ? route[0] : -1, fromEmpty: !path.length };
+    if (offTrack) toast("Your line can't be finished from here. Go back to the flashing square.", true);
+    else if (!path.length) toast("Start on the flashing club and follow the arrows.");
     render();
+    renderHint(true);
+  }
+
+  // Keep hint arrows in step with the line: drop the ones already covered,
+  // and clear them if the line goes another way.
+  function syncHint() {
+    const h = S.hint;
+    if (!h) return;
+    const path = S.path;
+    if (h.backTo >= 0) {
+      if (path[path.length - 1] === h.backTo) h.backTo = -1;
+      else return;
+    }
+    if (!path.length) { if (!h.fromEmpty) S.hint = null; return; }
+    h.fromEmpty = false;
+    const i = h.route.indexOf(path[path.length - 1]);
+    if (i < 0) { S.hint = null; return; }
+    h.route = h.route.slice(i);
+    if (h.route.length < 2) S.hint = null;
+  }
+
+  const DIR_ANGLE = (a, b, n) => (b === a + 1 ? 0 : b === a + n ? 90 : b === a - 1 ? 180 : 270);
+
+  function renderHint(restart) {
+    const layer = $("hint-layer");
+    const { n } = S.puz;
+    layer.replaceChildren();
+    const h = S.hint;
+    if (!h || S.done) return;
+    const place = (el, c) => { el.style.gridRow = Math.floor(c / n) + 1; el.style.gridColumn = (c % n) + 1; };
+
+    if (h.backTo >= 0 || h.fromEmpty) {
+      const ring = document.createElement("div");
+      ring.className = "hint-ring";
+      place(ring, h.backTo >= 0 ? h.backTo : h.route[0]);
+      layer.appendChild(ring);
+      if (h.backTo >= 0) return;
+    }
+    for (let j = 0; j < h.route.length - 1; j++) {
+      const a = h.route[j], b = h.route[j + 1];
+      const el = document.createElement("div");
+      el.className = "hint-arrow";
+      el.style.setProperty("--rot", `${DIR_ANGLE(a, b, n)}deg`);
+      el.style.setProperty("--d", `${j * 160}ms`);
+      el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12M12 6l6 6-6 6"/></svg>';
+      place(el, a);
+      layer.appendChild(el);
+    }
+    if (restart) { layer.classList.remove("flash"); void layer.offsetWidth; layer.classList.add("flash"); }
   }
 
   function reveal() {
