@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Career Path</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A daily football puzzle. Draw one line through the pitch, passing through a player's clubs in the order he played for them.">
+<meta name="theme-color" content="#2F8050">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Career Path: the daily football puzzle">
+<meta property="og:description" content="Draw one line through the pitch, passing through a player's clubs in career order. New player every day.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232F8050'/%3E%3Cpath d='M14 50 V30 H34 V14 H50' fill='none' stroke='%23F4FBF5' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='14' r='6' fill='%23E8A600'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;900&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Career Path</h1>
+      <p class="tag">Draw one line through every square. Pass through the clubs in the order he played for them.</p>
+    </div>
+    <div class="modes" role="tablist" aria-label="Game mode">
+      <button id="mode-daily" class="mode" role="tab" aria-selected="true">Daily <span id="day-no" class="day-no"></span></button>
+      <button id="mode-random" class="mode" role="tab" aria-selected="false">Practice</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="player" aria-live="polite">
+      <div class="eyebrow" id="player-eyebrow">Today's player</div>
+      <div class="player-name" id="player-name">—</div>
+      <div class="player-meta">
+        <span id="player-nat"></span>
+        <span id="player-pos"></span>
+        <span id="player-count"></span>
+      </div>
+      <label class="toggle" for="mystery">
+        <input type="checkbox" id="mystery">
+        <span class="switch" aria-hidden="true"></span>
+        <span>Mystery player <small>hide the name until you finish</small></span>
+      </label>
+    </section>
+
+    <section class="pitch-col">
+      <div class="scoreboard">
+        <div class="sb-cell"><span class="sb-label">Time</span><span class="sb-val" id="timer">0:00</span></div>
+        <div class="sb-cell"><span class="sb-label">Clubs</span><span class="sb-val" id="progress">0/0</span></div>
+        <div class="sb-cell"><span class="sb-label">Fouls</span><span class="sb-val foul" id="fouls">0</span></div>
+        <div class="sb-cell"><span class="sb-label">Hints</span><span class="sb-val" id="hints">0</span></div>
+      </div>
+
+      <div class="board" id="board" tabindex="0" aria-label="Puzzle grid. Use arrow keys to draw the line, Backspace to undo.">
+        <div class="cells" id="cells"></div>
+        <svg class="trail" id="trail" aria-hidden="true">
+          <polyline id="trail-line" fill="none"></polyline>
+          <circle id="trail-head" r="0.17"></circle>
+        </svg>
+        <div class="crests" id="crests"></div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-undo" class="btn">Undo</button>
+        <button id="btn-clear" class="btn">Clear</button>
+        <button id="btn-hint" class="btn btn-accent">Hint</button>
+        <button id="btn-reveal" class="btn btn-quiet">Show solution</button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <h2 class="side-h">Clubs on the pitch</h2>
+      <p class="side-note">Listed A–Z. Working out the order is up to you.</p>
+      <ul class="club-list" id="club-list"></ul>
+      <details class="rules">
+        <summary>How to play</summary>
+        <ol>
+          <li>Start on the club where his senior career began.</li>
+          <li>Drag through neighbouring squares, up, down, left or right. No diagonals.</li>
+          <li>Reach each club in career order. Loans and returns count, so a club can appear twice.</li>
+          <li>Fill every square to finish. Entering a club out of order is a foul.</li>
+          <li>Drag back over your line to undo, or tap a square on the line to cut it there.</li>
+        </ol>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <p>Career Path is an independent fan game. It is not affiliated with, endorsed by or sponsored by any club, league or player. Club names and crests belong to their owners.</p>
+  </footer>
+
+  <div class="result" id="result" hidden>
+    <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="eyebrow" id="result-eyebrow">Full time</div>
+      <h2 id="result-title" class="result-title"></h2>
+      <p class="result-stats" id="result-stats"></p>
+      <ol class="timeline" id="timeline"></ol>
+      <div class="result-actions">
+        <button id="btn-share" class="btn btn-accent">Copy result</button>
+        <button id="btn-next" class="btn">Play a practice puzzle</button>
+        <button id="btn-close" class="btn btn-quiet">Back to the board</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
